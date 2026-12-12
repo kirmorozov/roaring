@@ -192,6 +192,11 @@ func intersection2by2Cardinality(
 		return onesidedgallopingintersect2by2Cardinality(set1, set2)
 	} else if len(set2)*64 < len(set1) {
 		return onesidedgallopingintersect2by2Cardinality(set2, set1)
+	} else if count, i, j := sve2IntersectCard(set1, set2); i >= 0 {
+		// The kernel walked whole blocks; the elements left below the block
+		// boundary are merged the way every other architecture does it. A
+		// negative index says no kernel ran and the whole pair is merged.
+		return count + localintersect2by2Cardinality(set1[i:], set2[j:])
 	} else {
 		return localintersect2by2Cardinality(set1, set2)
 	}
