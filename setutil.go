@@ -1,5 +1,10 @@
 package roaring
 
+// difference writes the elements of set1 that are not in set2 to the front of
+// buffer and returns how many it wrote. Both sets are sorted and free of
+// duplicates, the invariant arrayContainer keeps for its content, and buffer
+// has room for all of set1 — including the case where buffer is set1 itself,
+// which is how iandNotArray uses the operation.
 func difference(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	if len(set2) == 0 {
 		buffer = buffer[:len(set1)]
@@ -9,6 +14,34 @@ func difference(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	if len(set1) == 0 {
 		return 0
 	}
+	// Both the kernel and the merge write from the front of the room buffer has,
+	// which callers size for all of set1 while leaving the slice itself empty.
+	room := buffer[:cap(buffer)]
+	if pos, i, j := sve2Difference(set1, set2, buffer); i >= 0 {
+		// The kernel already wrote the whole blocks of set1 it decided. What is
+		// left of the two sets is merged the way every other architecture merges
+		// the whole pair, and it must not go back through the kernel: the block
+		// the kernel left undecided may still need elements of set2 from behind
+		// its own read cursor, which is exactly the index j it reports, so its
+		// walk is not one the kernel could resume. A negative index says no
+		// kernel ran at all, and the whole pair is merged.
+		rest1, rest2 := set1[i:], set2[j:]
+		if len(rest2) == 0 {
+			copy(room[pos:], rest1)
+			return pos + len(rest1)
+		}
+		if len(rest1) == 0 {
+			return pos
+		}
+		return pos + differenceGo(rest1, rest2, room[pos:])
+	}
+	return differenceGo(set1, set2, buffer)
+}
+
+// differenceGo is the portable merge behind difference, for every architecture
+// without the SVE2 MATCH kernel and for the tail of the sets the kernel's block
+// walk cannot reach. Both sets have to be non-empty, which difference ensures.
+func differenceGo(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	pos := 0
 	k1 := 0
 	k2 := 0
