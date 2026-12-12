@@ -178,6 +178,20 @@ func intersection2by2(
 		return onesidedgallopingintersect2by2(set1, set2, buffer)
 	} else if len(set2)*64 < len(set1) {
 		return onesidedgallopingintersect2by2(set2, set1, buffer)
+	} else if pos, i, j := sve2Intersect(set1, set2, buffer); i >= 0 {
+		// The kernel already wrote the whole blocks of set1 it decided. What is
+		// left of the two sets is merged the way every other architecture merges
+		// the whole pair, and it must not go back through the kernel: the block
+		// the kernel left undecided may still need elements of set2 from behind
+		// its own read cursor, which is exactly the index j it reports, so its
+		// walk is not one the kernel could resume. A negative index says no
+		// kernel ran at all, and the whole pair is merged.
+		//
+		// The merge writes from the front of the room the buffer has rather than
+		// from its length, which callers leave empty: a fresh container's content
+		// has capacity for the intersection and no length at all.
+		room := buffer[:cap(buffer)]
+		return pos + localintersect2by2(set1[i:], set2[j:], room[pos:])
 	} else {
 		return localintersect2by2(set1, set2, buffer)
 	}
