@@ -97,13 +97,14 @@ func exclusiveUnion2by2(set1 []uint16, set2 []uint16, buffer []uint16) int {
 			return pos + exclusiveUnion2by2(set1[i:], set2[j:], room)
 		}
 	}
-	room := buffer[:cap(buffer)]
 	if 0 == len(set2) {
-		copy(room, set1)
+		buffer = buffer[:len(set1)]
+		copy(buffer, set1[:])
 		return len(set1)
 	}
 	if 0 == len(set1) {
-		copy(room, set2)
+		buffer = buffer[:len(set2)]
+		copy(buffer, set2[:])
 		return len(set2)
 	}
 	pos := 0
@@ -111,7 +112,7 @@ func exclusiveUnion2by2(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	k2 := 0
 	s1 := set1[k1]
 	s2 := set2[k2]
-	buffer = room
+	buffer = buffer[:cap(buffer)]
 	for {
 		if s1 < s2 {
 			buffer[pos] = s1
