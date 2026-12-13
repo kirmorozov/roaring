@@ -24,3 +24,8 @@ func fillArrayANDNOTVector(container []uint16, bitmap1, bitmap2 []uint64) bool
 
 //go:noescape
 func fillArrayXORVector(container []uint16, bitmap1, bitmap2 []uint64) bool
+
+// useSVEFillArray gates the arm64 SVE decoders (see fillarray_arm64.go). On
+// amd64 these VBMI2 kernels, gated by useVectorFill, are the only ones, so it
+// is constant false and the SVE call sites are eliminated.
+const useSVEFillArray = false
