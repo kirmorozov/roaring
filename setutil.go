@@ -54,15 +54,56 @@ func difference(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	return pos
 }
 
+// exclusiveUnion2by2 writes the elements that are in one of the two sets and not
+// in both, in sorted order, to the front of buffer, and returns how many it wrote.
+// The room for the answer is the buffer's capacity, not its length: the one
+// production caller hands over a fresh container's content, which has room for
+// |set1| + |set2| slots and no elements.
+//
+// On arm64 with SVE2 the front of the answer goes eight values at a time through
+// the MATCH kernel, which reports how much it wrote and where its two read cursors
+// stopped. The two ways through this function are deliberately kept apart. What is
+// left of an accelerated pair is handed back to this same function, so the one call
+// a hand-off costs falls on the path that has just become eight times cheaper. A
+// pair the kernel does not take, on the other hand, reaches the merge below
+// directly, with its cursors and its position written as zeros: no call, and a
+// loop the compiler sees being entered exactly one way — which is what keeps the
+// unaccelerated merge as fast as it was before there was a kernel. On such a pair
+// the kernel's whole cost is the two comparisons of the size gate.
 func exclusiveUnion2by2(set1 []uint16, set2 []uint16, buffer []uint16) int {
+	if sve2XorWorthTrying(set1, set2) {
+		// The kernel writes the whole blocks it could decide and reports where its
+		// cursors stopped. A negative index says it decided no block at all, and
+		// the whole pair is merged below rather than a tail already walked.
+		if pos, i, j := sve2ExclusiveUnion(set1, set2, buffer); i >= 0 {
+			room := buffer[:cap(buffer)][pos:]
+			// The walk can run one side out. That side has nothing left to be
+			// paired off against, so everything the other side still holds belongs
+			// to the answer whole and in its own order: every value the walk
+			// consumed sits below everything either cursor points at, so none of it
+			// can cancel, and none of it was written.
+			if i == len(set1) {
+				return pos + copy(room, set2[j:])
+			}
+			if j == len(set2) {
+				return pos + copy(room, set1[i:])
+			}
+			// Neither side is used up, so the two blocks the walk stopped on are
+			// still in front of the cursors — and they are the two it could not
+			// decide, which is the same test the call below makes before it lets
+			// the kernel near them. It therefore declines them and the merge
+			// finishes the pair: one level of recursion, at most, and the merge
+			// enters at the cursors with its cursors written as zeros.
+			return pos + exclusiveUnion2by2(set1[i:], set2[j:], room)
+		}
+	}
+	room := buffer[:cap(buffer)]
 	if 0 == len(set2) {
-		buffer = buffer[:len(set1)]
-		copy(buffer, set1[:])
+		copy(room, set1)
 		return len(set1)
 	}
 	if 0 == len(set1) {
-		buffer = buffer[:len(set2)]
-		copy(buffer, set2[:])
+		copy(room, set2)
 		return len(set2)
 	}
 	pos := 0
@@ -70,7 +111,7 @@ func exclusiveUnion2by2(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	k2 := 0
 	s1 := set1[k1]
 	s2 := set2[k2]
-	buffer = buffer[:cap(buffer)]
+	buffer = room
 	for {
 		if s1 < s2 {
 			buffer[pos] = s1
