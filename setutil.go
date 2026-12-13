@@ -122,6 +122,11 @@ func exclusiveUnion2by2(set1 []uint16, set2 []uint16, buffer []uint16) int {
 
 // union2by2Cardinality computes the cardinality of the union
 func union2by2Cardinality(set1 []uint16, set2 []uint16) int {
+	if n, ok := sve2Union2by2Cardinality(set1, set2); ok {
+		// Counted with the MATCH kernel of the intersection rather than by the
+		// merge below: same answer, eight elements at a time instead of one.
+		return n
+	}
 	pos := 0
 	k1 := 0
 	k2 := 0
@@ -192,6 +197,11 @@ func intersection2by2Cardinality(
 		return onesidedgallopingintersect2by2Cardinality(set1, set2)
 	} else if len(set2)*64 < len(set1) {
 		return onesidedgallopingintersect2by2Cardinality(set2, set1)
+	} else if count, i, j := sve2IntersectCard(set1, set2); i >= 0 {
+		// The kernel walked whole blocks; the elements left below the block
+		// boundary are merged the way every other architecture does it. A
+		// negative index says no kernel ran and the whole pair is merged.
+		return count + localintersect2by2Cardinality(set1[i:], set2[j:])
 	} else {
 		return localintersect2by2Cardinality(set1, set2)
 	}
