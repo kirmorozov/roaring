@@ -122,6 +122,11 @@ func exclusiveUnion2by2(set1 []uint16, set2 []uint16, buffer []uint16) int {
 
 // union2by2Cardinality computes the cardinality of the union
 func union2by2Cardinality(set1 []uint16, set2 []uint16) int {
+	if n, ok := sve2Union2by2Cardinality(set1, set2); ok {
+		// Counted with the MATCH kernel of the intersection rather than by the
+		// merge below: same answer, eight elements at a time instead of one.
+		return n
+	}
 	pos := 0
 	k1 := 0
 	k2 := 0
