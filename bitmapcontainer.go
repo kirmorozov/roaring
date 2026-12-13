@@ -1174,7 +1174,7 @@ const bitmapContainerSkipMaxCardinality = 768
 // fillArray writes the values of the container into the given slice, whose
 // length is the container's cardinality.
 func (bc *bitmapContainer) fillArray(container []uint16) {
-	if useVectorFill {
+	if useVectorFill || useSVEFillArray {
 		var ok bool
 		if len(container) < bitmapContainerSkipMaxCardinality {
 			ok = fillArraySkipVector(bc.bitmap, container)
