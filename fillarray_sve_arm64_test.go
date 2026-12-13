@@ -32,8 +32,8 @@ func withTiers(t *testing.T, f func(t *testing.T, tier string)) {
 	}
 }
 
-// wordPattern builds a 1024-word bitmap container from a per-word recipe.
-func wordPattern(t *testing.T, name string, word func(index int) uint64) {
+// fillWordPattern builds a 1024-word bitmap container from a per-word recipe.
+func fillWordPattern(t *testing.T, name string, word func(index int) uint64) {
 	t.Helper()
 	words := make([]uint64, maxCapacity/64)
 	for i := range words {
@@ -102,7 +102,7 @@ func TestFillArrayWordPatterns(t *testing.T) {
 		}},
 	}
 	for _, p := range patterns {
-		wordPattern(t, p.name, p.word)
+		fillWordPattern(t, p.name, p.word)
 	}
 }
 
