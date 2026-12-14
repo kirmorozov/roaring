@@ -12,3 +12,10 @@ package roaring
 func sve2Difference(set1, set2 []uint16, buffer []uint16) (pos, i, j int) {
 	return 0, -1, -1
 }
+
+// Without a kernel there is nothing worth trying, whatever the sizes are. The
+// caller's hook sits behind this gate, so on these builds the whole hook is
+// optimized away and difference is compiled exactly as it is on master.
+func sve2DifferenceWorthTrying(set1, set2 []uint16) bool {
+	return false
+}

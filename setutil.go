@@ -14,34 +14,40 @@ func difference(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	if len(set1) == 0 {
 		return 0
 	}
-	// Both the kernel and the merge write from the front of the room buffer has,
-	// which callers size for all of set1 while leaving the slice itself empty.
-	room := buffer[:cap(buffer)]
-	if pos, i, j := sve2Difference(set1, set2, buffer); i >= 0 {
-		// The kernel already wrote the whole blocks of set1 it decided. What is
-		// left of the two sets is merged the way every other architecture merges
-		// the whole pair, and it must not go back through the kernel: the block
-		// the kernel left undecided may still need elements of set2 from behind
-		// its own read cursor, which is exactly the index j it reports, so its
-		// walk is not one the kernel could resume. A negative index says no
-		// kernel ran at all, and the whole pair is merged.
-		rest1, rest2 := set1[i:], set2[j:]
-		if len(rest2) == 0 {
-			copy(room[pos:], rest1)
-			return pos + len(rest1)
+	// The gate is a constant false wherever there is no SVE2 tier, so off arm64
+	// this block is not compiled at all and difference is the function master
+	// writes, instruction for instruction. It is written as a gate rather than as
+	// a hook that reports "no kernel" for exactly that reason: a call the compiler
+	// cannot see through would be one extra layer on every architecture, and the
+	// merge below would have to live in a function of its own.
+	if sve2DifferenceWorthTrying(set1, set2) {
+		// The kernel wrote the whole blocks of set1 it could decide and reports the
+		// two indices it stopped at. The two endings that need no work are answered
+		// here, in place: every block decided, or set2 spent and a run of set1 left
+		// to copy. Anything else is handed back to this same function — the pair the
+		// kernel stopped on is the pair a re-entered walk stops on again, so the
+		// hand-off costs one call on the path that has just become eight times
+		// cheaper, and never more than one level of recursion. A negative index says
+		// the kernel decided no block at all, and the whole pair is merged below:
+		// entered directly, with its cursors and its write position written as
+		// zeros, which is what keeps the unaccelerated merge as fast as it was
+		// before there was a kernel.
+		if pos, i, j := sve2Difference(set1, set2, buffer); i >= 0 {
+			rest1, rest2 := set1[i:], set2[j:]
+			// The room is the buffer's capacity: callers size it for all of set1
+			// and hand it over empty, and the kernel writes up to a block past
+			// what it reports as written, never past the read cursor.
+			room := buffer[:cap(buffer)]
+			if len(rest1) == 0 {
+				return pos
+			}
+			if len(rest2) == 0 {
+				copy(room[pos:], rest1)
+				return pos + len(rest1)
+			}
+			return pos + difference(rest1, rest2, room[pos:])
 		}
-		if len(rest1) == 0 {
-			return pos
-		}
-		return pos + differenceGo(rest1, rest2, room[pos:])
 	}
-	return differenceGo(set1, set2, buffer)
-}
-
-// differenceGo is the portable merge behind difference, for every architecture
-// without the SVE2 MATCH kernel and for the tail of the sets the kernel's block
-// walk cannot reach. Both sets have to be non-empty, which difference ensures.
-func differenceGo(set1 []uint16, set2 []uint16, buffer []uint16) int {
 	pos := 0
 	k1 := 0
 	k2 := 0

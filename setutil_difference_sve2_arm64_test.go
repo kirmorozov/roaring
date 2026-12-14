@@ -208,6 +208,33 @@ func setUtilDiffPairs() (pairs [][2][]uint16) {
 	return pairs
 }
 
+// TestSetUtilSVE2DifferenceWorthTrying pins the gate in front of the kernel. It
+// is deliberately one block, where the symmetric-difference gate asks for four:
+// the eight-against-eight rows are the ones the kernel wins, so a gate that
+// refused them would throw the win away. The two refusals below are what keep a
+// pair too small for a block from paying for a call it cannot use.
+func TestSetUtilSVE2DifferenceWorthTrying(t *testing.T) {
+	if sve2DiffBlock != 8 {
+		t.Fatalf("a block is %d elements, want 8", sve2DiffBlock)
+	}
+	full := make([]uint16, sve2DiffBlock)
+	for i := range full {
+		full[i] = uint16(i)
+	}
+	short := full[:sve2DiffBlock-1]
+	if !sve2DifferenceWorthTrying(full, full) {
+		t.Errorf("gate refused two sets of a whole block")
+	}
+	if sve2DifferenceWorthTrying(short, full) || sve2DifferenceWorthTrying(full, short) {
+		t.Errorf("gate accepted a set of %d, short of a block", len(short))
+	}
+	// The empty cases the caller already answers on its own must be refused too,
+	// so that the hook never sees a pair whose answer is known beforehand.
+	if sve2DifferenceWorthTrying(nil, full) || sve2DifferenceWorthTrying(full, nil) {
+		t.Errorf("gate accepted an empty set")
+	}
+}
+
 // setUtilDiffPair is the randomized shape the difference kernel is sensitive to:
 // the second set stops covering new values partway through the first, so the
 // walk reaches the end of set2 while a block of set1 is still live.

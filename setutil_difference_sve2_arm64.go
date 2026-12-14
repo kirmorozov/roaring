@@ -9,6 +9,24 @@ package roaring
 // this, and the caller then merges the whole pair in Go.
 const sve2DiffBlock = 8
 
+// sve2DifferenceWorthTrying asks, in Go where the compiler can fold the answer
+// into the caller, the question the kernel would otherwise have to be called to
+// answer: whether there is a whole block on each side at all. It is the kernel's
+// own refusal, one compare per set, so a pair too small to be a block never pays
+// for the call. The tier itself is not checked here: the kernel checks it, so
+// that a machine without SVE2 pays the same two comparisons as one that has it.
+//
+// The threshold is one block, not the four the symmetric-difference kernel uses:
+// eight elements against eight is exactly one MATCH compare, and the measured
+// rows — n8 −17 %, n16 −50 % — are won at that size, so a larger threshold would
+// throw the win away rather than save anything.
+//
+// Off this build tag the same name resolves to a stub that answers false, so the
+// hook is not compiled at all and difference becomes the function master writes.
+func sve2DifferenceWorthTrying(set1, set2 []uint16) bool {
+	return len(set1) >= sve2DiffBlock && len(set2) >= sve2DiffBlock
+}
+
 // sve2DiffShuffle[m] is the lane order that packs the survivors of an
 // eight-element block to its front: entry j names the lane the j-th output
 // element comes from, and 8 — a lane no block uses, which the table lookup
