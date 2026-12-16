@@ -154,10 +154,8 @@ func BenchmarkAndCardSlice1024Go(b *testing.B)   { benchBitsetCardKernel(b, fals
 
 // bitsetCardNEONBenchLengths is the length sweep the dispatch threshold is
 // decided on. It steps one word at a time through the region where the portable
-// loop and the fused kernel can trade places — the fused kernel feeds a vector
-// accumulator the plain writes do not, so its crossover is its own — and then
-// covers longer shapes up to a whole container, which is what the kernels are
-// built for.
+// loop and the fused kernel can trade places, and then covers longer shapes up to
+// a whole container, which is what the kernels are built for.
 var bitsetCardNEONBenchLengths = []int{1, 2, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 23, 24, 31, 64, 1024}
 
 func benchBitsetCardWords(b *testing.B, n int, fn func(dst, a, c []uint64) uint64) {
@@ -185,9 +183,10 @@ func benchBitsetCardSweep(b *testing.B, fn func(dst, a, c []uint64) uint64) {
 
 // The fused or write three ways over the sweep: through the dispatch function
 // orBitmap calls, straight into the kernel, and through the portable loop the
-// dispatch function falls back to. The fused loop pays for a vector accumulator
-// drain that the plain writes do not, so its threshold is not the plain kernels'
-// and is decided on these rows.
+// dispatch function falls back to. The threshold is decided by comparing the
+// Dispatch rows with and without the length guard, because that is the choice the
+// dispatcher actually makes: the standalone Portable row runs the loop inlined into
+// its own benchmark, which is not how the dispatcher reaches it.
 func BenchmarkOrCardSliceDispatch(b *testing.B) { benchBitsetCardSweep(b, orCardSlice) }
 func BenchmarkOrCardSliceKernel(b *testing.B)   { benchBitsetCardSweep(b, orCardSliceNEON) }
 func BenchmarkOrCardSlicePortable(b *testing.B) { benchBitsetCardSweep(b, orCardSliceGo) }

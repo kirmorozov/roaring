@@ -11,8 +11,9 @@ package roaring
 // (popcnt_neon_arm64.go) still governs the dispatch so that tests can exercise
 // the portable path on arm64, as it does for the popcount kernels.
 //
-// The Card variants are not here: they keep the portable implementation until a
-// kernel for them lands, and bitsetops_generic.go keeps providing them on arm64.
+// The Card variants are not here: they have their own kernel and dispatch in
+// bitsetops_card_neon_arm64.go, and the portable implementations they fall back
+// to are in bitsetops_generic_card.go.
 
 //go:noescape
 func orSliceNEON(dst, a, b []uint64)
