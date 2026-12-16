@@ -4,6 +4,7 @@
 package roaring
 
 import (
+	"fmt"
 	"math/rand"
 	"testing"
 
@@ -142,3 +143,40 @@ func BenchmarkXorSlice1024NEON(b *testing.B)    { benchBitsetOpKernel(b, true, x
 func BenchmarkXorSlice1024Go(b *testing.B)      { benchBitsetOpKernel(b, false, xorSliceGo) }
 func BenchmarkAndNotSlice1024NEON(b *testing.B) { benchBitsetOpKernel(b, true, andNotSliceNEON) }
 func BenchmarkAndNotSlice1024Go(b *testing.B)   { benchBitsetOpKernel(b, false, andNotSliceGo) }
+
+// bitsetOpsNEONBenchLengths is the length sweep the dispatch threshold is decided
+// on. It steps one word at a time through the region where the portable loop and
+// the kernel can trade places: below one main-loop iteration only the kernel's
+// scalar tail would run, and the crossover is not at a round number. A bitmap
+// container is 1024 words, which is what the kernels are built for.
+var bitsetOpsNEONBenchLengths = []int{1, 2, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 31, 1024}
+
+func benchBitsetOpWords(b *testing.B, n int, fn func(dst, a, c []uint64)) {
+	r := rand.New(rand.NewSource(1))
+	a := randomWords(r, n)
+	c := randomWords(r, n)
+	dst := make([]uint64, n)
+	b.SetBytes(int64(n * 8))
+	for b.Loop() {
+		fn(dst, a, c)
+	}
+}
+
+// benchBitsetOpSweep runs one word write over every length in the sweep, one
+// sub-benchmark per length.
+func benchBitsetOpSweep(b *testing.B, fn func(dst, a, c []uint64)) {
+	for _, n := range bitsetOpsNEONBenchLengths {
+		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
+			benchBitsetOpWords(b, n, fn)
+		})
+	}
+}
+
+// The or write three ways over the sweep: through the dispatch function the
+// container code calls, straight into the kernel, and through the portable loop
+// the dispatch function falls back to. Comparing the three says what a call into
+// asm costs a short slice, which is what the threshold in
+// bitsetops_neon_arm64.go keeps out of the kernel.
+func BenchmarkOrSliceDispatch(b *testing.B) { benchBitsetOpSweep(b, orSlice) }
+func BenchmarkOrSliceKernel(b *testing.B)   { benchBitsetOpSweep(b, orSliceNEON) }
+func BenchmarkOrSlicePortable(b *testing.B) { benchBitsetOpSweep(b, orSliceGo) }
