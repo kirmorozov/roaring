@@ -26,8 +26,20 @@ func xorSliceNEON(dst, a, b []uint64)
 //go:noescape
 func andNotSliceNEON(dst, a, b []uint64)
 
+// neonWordsPerIteration is the number of words the kernels' main loop consumes
+// per pass, and the shortest slice worth a call into them. Below it every word
+// would be left to the kernel's scalar tail and still pay for a call into asm
+// that the compiler cannot see through, while the portable loop is small enough
+// to be inlined right here. BenchmarkOrSlice{Dispatch,Kernel,Portable} puts the
+// crossover exactly there on the Cortex-X925: at 7 words the portable loop takes
+// 3.73 ns against the kernel's 5.03 ns, at 8 words the kernel takes 3.10 ns
+// against 4.12 ns. The other three kernels are the same shape, so they share the
+// threshold. A bitmap container is always 1024 words, so this only ever decides
+// for the short slices a hand-built or shrunk container can hand over.
+const neonWordsPerIteration = 8
+
 func orSlice(dst, a, b []uint64) {
-	if useNEON {
+	if useNEON && len(dst) >= neonWordsPerIteration {
 		orSliceNEON(dst, a, b)
 		return
 	}
@@ -35,7 +47,7 @@ func orSlice(dst, a, b []uint64) {
 }
 
 func andSlice(dst, a, b []uint64) {
-	if useNEON {
+	if useNEON && len(dst) >= neonWordsPerIteration {
 		andSliceNEON(dst, a, b)
 		return
 	}
@@ -43,7 +55,7 @@ func andSlice(dst, a, b []uint64) {
 }
 
 func xorSlice(dst, a, b []uint64) {
-	if useNEON {
+	if useNEON && len(dst) >= neonWordsPerIteration {
 		xorSliceNEON(dst, a, b)
 		return
 	}
@@ -51,7 +63,7 @@ func xorSlice(dst, a, b []uint64) {
 }
 
 func andNotSlice(dst, a, b []uint64) {
-	if useNEON {
+	if useNEON && len(dst) >= neonWordsPerIteration {
 		andNotSliceNEON(dst, a, b)
 		return
 	}
