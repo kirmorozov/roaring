@@ -4,6 +4,7 @@
 package roaring
 
 import (
+	"fmt"
 	"math/rand"
 	"testing"
 
@@ -150,3 +151,43 @@ func BenchmarkOrCardSlice1024NEON(b *testing.B)  { benchBitsetCardKernel(b, true
 func BenchmarkOrCardSlice1024Go(b *testing.B)    { benchBitsetCardKernel(b, false, orCardSliceGo) }
 func BenchmarkAndCardSlice1024NEON(b *testing.B) { benchBitsetCardKernel(b, true, andCardSliceNEON) }
 func BenchmarkAndCardSlice1024Go(b *testing.B)   { benchBitsetCardKernel(b, false, andCardSliceGo) }
+
+// bitsetCardNEONBenchLengths is the length sweep the dispatch threshold is
+// decided on. It steps one word at a time through the region where the portable
+// loop and the fused kernel can trade places — the fused kernel feeds a vector
+// accumulator the plain writes do not, so its crossover is its own — and then
+// covers longer shapes up to a whole container, which is what the kernels are
+// built for.
+var bitsetCardNEONBenchLengths = []int{1, 2, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 23, 24, 31, 64, 1024}
+
+func benchBitsetCardWords(b *testing.B, n int, fn func(dst, a, c []uint64) uint64) {
+	r := rand.New(rand.NewSource(1))
+	a := randomWords(r, n)
+	c := randomWords(r, n)
+	dst := make([]uint64, n)
+	var sink uint64
+	b.SetBytes(int64(n * 8))
+	for b.Loop() {
+		sink = fn(dst, a, c)
+	}
+	_ = sink
+}
+
+// benchBitsetCardSweep runs one fused write over every length in the sweep, one
+// sub-benchmark per length.
+func benchBitsetCardSweep(b *testing.B, fn func(dst, a, c []uint64) uint64) {
+	for _, n := range bitsetCardNEONBenchLengths {
+		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
+			benchBitsetCardWords(b, n, fn)
+		})
+	}
+}
+
+// The fused or write three ways over the sweep: through the dispatch function
+// orBitmap calls, straight into the kernel, and through the portable loop the
+// dispatch function falls back to. The fused loop pays for a vector accumulator
+// drain that the plain writes do not, so its threshold is not the plain kernels'
+// and is decided on these rows.
+func BenchmarkOrCardSliceDispatch(b *testing.B) { benchBitsetCardSweep(b, orCardSlice) }
+func BenchmarkOrCardSliceKernel(b *testing.B)   { benchBitsetCardSweep(b, orCardSliceNEON) }
+func BenchmarkOrCardSlicePortable(b *testing.B) { benchBitsetCardSweep(b, orCardSliceGo) }
